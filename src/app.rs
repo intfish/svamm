@@ -201,7 +201,7 @@ pub async fn create(config: &Config, args: &cli::CreateCli) -> anyhow::Result<()
 		};
 		main_dest = Some(dest.clone());
 		specs.push(format!(
-			"{}:{}:{},quota={}",
+			"{}:{}:{},nosuid,quota={}",
 			spec.source, dest, spec.mode, quota
 		));
 	} else if args.dest.is_some() {
@@ -210,13 +210,16 @@ pub async fn create(config: &Config, args: &cli::CreateCli) -> anyhow::Result<()
 	for mount in &args.rw {
 		let spec = mount_spec(mount, "rw", &config.agent.home);
 		specs.push(format!(
-			"{}:{}:{},quota={}",
+			"{}:{}:{},nosuid,quota={}",
 			spec.source, spec.dest, spec.mode, quota
 		));
 	}
 	for mount in &args.ro {
 		let spec = mount_spec(mount, "ro", &config.agent.home);
-		specs.push(format!("{}:{}:{}", spec.source, spec.dest, spec.mode));
+		specs.push(format!(
+			"{}:{}:{},nosuid",
+			spec.source, spec.dest, spec.mode
+		));
 	}
 	// the create-time cli specs (main + `--rw`/`--ro`) are persisted so a
 	// later `start`/`restart` can replay this exact merge from the current
@@ -284,7 +287,7 @@ pub async fn create(config: &Config, args: &cli::CreateCli) -> anyhow::Result<()
 			project::ensure_mask_file()?;
 		}
 		let host = project::svamm_json_overlay_host(project_path, visibility);
-		mount_file.push(format!("{host}:{guest_main}/svamm.json:ro"));
+		mount_file.push(format!("{host}:{guest_main}/svamm.json:ro,nosuid"));
 	}
 
 	let merged_rules = project::merge_net_rules(config, project.as_deref())?;

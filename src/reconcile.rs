@@ -509,6 +509,7 @@ fn render_mounts(
 			guest: guest.to_string(),
 			options: MountOptions {
 				readonly,
+				nosuid: true,
 				..Default::default()
 			},
 			stat_virtualization: StatVirtualization::Strict,
@@ -522,6 +523,7 @@ fn render_mounts(
 		guest: format!("{workdir}/svamm.json"),
 		options: MountOptions {
 			readonly: true,
+			nosuid: true,
 			..Default::default()
 		},
 		stat_virtualization: StatVirtualization::Strict,
@@ -707,14 +709,19 @@ fn rule_token(rule: &microsandbox_types::Rule) -> String {
 ///
 /// rw specs carry `,quota=<size>` on the mode field; ro specs do not.
 fn parse_spec_parts(spec: &str) -> (&str, &str, &str, Option<String>) {
-	let (source, dest, mode) = parse_spec(spec);
-	let (mode, quota) = match mode.find(",quota=") {
-		Some(index) => (
-			&mode[..index],
-			Some(mode[index + ",quota=".len()..].to_string()),
-		),
-		None => (mode, None),
-	};
+	let (source, dest, rest) = parse_spec(spec);
+	let mut mode = "rw";
+	let mut quota = None;
+	for part in rest.split(',') {
+		match part {
+			"rw" | "ro" => mode = part,
+			_ => {
+				if let Some(value) = part.strip_prefix("quota=") {
+					quota = Some(value.to_string());
+				}
+			}
+		}
+	}
 	(source, dest, mode, quota)
 }
 
@@ -772,9 +779,9 @@ fn mount_signature(mount: &VolumeMount) -> String {
 			quota_mib,
 			..
 		} => format!(
-			"Bind|{}|{guest}|{}|{}",
+			"Bind|{}|{guest}|{:?}|{}",
 			host.display(),
-			options.readonly,
+			options,
 			quota_mib.unwrap_or(0)
 		),
 		VolumeMount::Tmpfs {
@@ -829,6 +836,7 @@ mod tests {
 			guest: guest.to_string(),
 			options: MountOptions {
 				readonly,
+				nosuid: true,
 				..Default::default()
 			},
 			stat_virtualization: StatVirtualization::Strict,
@@ -858,7 +866,15 @@ mod tests {
 			("/a", "/home/agent/a", "rw", Some("32G".to_string()))
 		);
 		assert_eq!(
+			parse_spec_parts("/a:/home/agent/a:rw,nosuid,quota=32G"),
+			("/a", "/home/agent/a", "rw", Some("32G".to_string()))
+		);
+		assert_eq!(
 			parse_spec_parts("/b:/home/agent/b:ro"),
+			("/b", "/home/agent/b", "ro", None)
+		);
+		assert_eq!(
+			parse_spec_parts("/b:/home/agent/b:ro,nosuid"),
 			("/b", "/home/agent/b", "ro", None)
 		);
 	}
@@ -873,7 +889,7 @@ mod tests {
 				"type": "Bind",
 				"host": "/srv/ref",
 				"guest": "/home/agent/ref",
-				"options": {"readonly": true, "noexec": false, "nosuid": false, "nodev": false},
+				"options": {"readonly": true, "noexec": false, "nosuid": true, "nodev": false},
 				"stat_virtualization": "strict",
 				"host_permissions": "private",
 				"follow_root_symlinks": false,
@@ -901,13 +917,23 @@ mod tests {
 		assert!(!mounts_equivalent(&[a], &[changed]));
 	}
 
+	#[test]
+	fn mounts_equivalent_detects_nosuid_change() {
+		let a = bind_mount("/h", "/g", true, None);
+		let mut b = a.clone();
+		if let VolumeMount::Bind { options, .. } = &mut b {
+			options.nosuid = false;
+		}
+		assert!(!mounts_equivalent(&[a], &[b]));
+	}
+
 	fn seed_sandbox_config(project: &Path, workdir: &str) -> SandboxConfig {
 		let value = serde_json::json!({
 			"name": "alpha",
 			"runtime": {"workdir": workdir},
 			"mounts": [{
 				"type": "Bind", "host": project.display().to_string(), "guest": workdir,
-				"options": {"readonly": false, "noexec": false, "nosuid": false, "nodev": false},
+				"options": {"readonly": false, "noexec": false, "nosuid": true, "nodev": false},
 				"stat_virtualization": "strict", "host_permissions": "private",
 				"follow_root_symlinks": false, "quota_mib": 32768
 			}],
@@ -922,7 +948,7 @@ mod tests {
 			"runtime": {"workdir": workdir},
 			"mounts": [{
 				"type": "Bind", "host": project.display().to_string(), "guest": guest,
-				"options": {"readonly": false, "noexec": false, "nosuid": false, "nodev": false},
+				"options": {"readonly": false, "noexec": false, "nosuid": true, "nodev": false},
 				"stat_virtualization": "strict", "host_permissions": "private",
 				"follow_root_symlinks": false, "quota_mib": 32768
 			}],

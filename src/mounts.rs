@@ -251,9 +251,9 @@ pub fn project_mount_spec(mount: &ProjectMount, quota: &str, agent_home: &str) -
 	};
 	let spec = format!("{source}:{dest}:{}", mount.mode);
 	if mount.mode == "rw" {
-		format!("{spec},quota={quota}")
+		format!("{spec},nosuid,quota={quota}")
 	} else {
-		spec
+		format!("{spec},nosuid")
 	}
 }
 

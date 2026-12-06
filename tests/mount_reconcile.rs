@@ -85,13 +85,13 @@ fn base_mounts(env: &TestEnv, proj: &std::path::Path) -> serde_json::Value {
 		},
 		{
 			"type": "Bind", "host": proj.display().to_string(), "guest": "/home/agent/proj",
-			"options": {"readonly": false, "noexec": false, "nosuid": false, "nodev": false},
+			"options": {"readonly": false, "noexec": false, "nosuid": true, "nodev": false},
 			"stat_virtualization": "strict", "host_permissions": "private",
 			"follow_root_symlinks": false, "quota_mib": 32768
 		},
 		{
 			"type": "Bind", "host": env.mask_file().display().to_string(), "guest": "/home/agent/proj/svamm.json",
-			"options": {"readonly": true, "noexec": false, "nosuid": false, "nodev": false},
+			"options": {"readonly": true, "noexec": false, "nosuid": true, "nodev": false},
 			"stat_virtualization": "strict", "host_permissions": "private",
 			"follow_root_symlinks": false, "quota_mib": null
 		},
@@ -205,6 +205,26 @@ async fn start_persists_project_mount_change_and_keeps_foreign_mounts() {
 		extra_entry["quota_mib"], 32768,
 		"rw project mount keeps its quota"
 	);
+	assert_eq!(
+		extra_entry["options"]["nosuid"], true,
+		"rw project mount is nosuid"
+	);
+	let main_entry = mounts
+		.iter()
+		.find(|m| m["guest"] == "/home/agent/proj")
+		.expect("main mount entry");
+	assert_eq!(
+		main_entry["options"]["nosuid"], true,
+		"main mount is nosuid"
+	);
+	let foreign_entry = mounts
+		.iter()
+		.find(|m| m["guest"] == "/srv/foreign")
+		.expect("foreign mount entry");
+	assert_eq!(
+		foreign_entry["options"]["nosuid"], false,
+		"foreign mount keeps its options"
+	);
 	// The applied guest set now owns the new mount.
 	let applied: Vec<String> =
 		env.read_state("alpha").expect("state after start")["mounts"]["applied"]
@@ -238,7 +258,7 @@ async fn start_drops_removed_project_mount() {
 	let mut mounts = base_mounts(&env, proj.path());
 	mounts.as_array_mut().unwrap().push(serde_json::json!({
 		"type": "Bind", "host": extra.path().display().to_string(), "guest": "/home/agent/extra",
-		"options": {"readonly": false, "noexec": false, "nosuid": false, "nodev": false},
+		"options": {"readonly": false, "noexec": false, "nosuid": true, "nodev": false},
 		"stat_virtualization": "strict", "host_permissions": "private",
 		"follow_root_symlinks": false, "quota_mib": 32768
 	}));
@@ -357,13 +377,13 @@ fn legacy_overlay_mounts(proj: &std::path::Path) -> serde_json::Value {
 		},
 		{
 			"type": "Bind", "host": proj.display().to_string(), "guest": "/home/agent/proj",
-			"options": {"readonly": false, "noexec": false, "nosuid": false, "nodev": false},
+			"options": {"readonly": false, "noexec": false, "nosuid": true, "nodev": false},
 			"stat_virtualization": "strict", "host_permissions": "private",
 			"follow_root_symlinks": false, "quota_mib": 32768
 		},
 		{
 			"type": "Bind", "host": format!("{}/svamm.json", proj.display()), "guest": "/home/agent/proj/svamm.json",
-			"options": {"readonly": true, "noexec": false, "nosuid": false, "nodev": false},
+			"options": {"readonly": true, "noexec": false, "nosuid": true, "nodev": false},
 			"stat_virtualization": "strict", "host_permissions": "private",
 			"follow_root_symlinks": false, "quota_mib": null
 		},

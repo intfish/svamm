@@ -61,6 +61,15 @@ async fn create_full_command_construction() {
 	assert_eq!(tmpfs["size_mib"], 2048);
 
 	// user mounts land under /home/agent with their modes.
+	let main_mount = mount_by_guest(
+		&config,
+		&format!(
+			"/home/agent/{}",
+			proj.path().file_name().unwrap().to_string_lossy()
+		),
+	)
+	.expect("main mount");
+	assert_eq!(main_mount["options"]["nosuid"], true);
 	let extra_mount = mount_by_guest(
 		&config,
 		&format!(
@@ -70,6 +79,7 @@ async fn create_full_command_construction() {
 	)
 	.expect("rw mount");
 	assert_eq!(extra_mount["options"]["readonly"], false);
+	assert_eq!(extra_mount["options"]["nosuid"], true);
 	let docs_mount = mount_by_guest(
 		&config,
 		&format!(
@@ -79,6 +89,7 @@ async fn create_full_command_construction() {
 	)
 	.expect("ro mount");
 	assert_eq!(docs_mount["options"]["readonly"], true);
+	assert_eq!(docs_mount["options"]["nosuid"], true);
 
 	// rw workspace mounts carry the configured guest-write quota. ro mounts
 	// cannot be grown by the guest, so they do not.
@@ -104,6 +115,7 @@ async fn create_mounts_project_svamm_json_read_only() {
 	let overlay = mount_by_guest(&config, &guest).expect("ro svamm.json overlay");
 	assert_eq!(overlay["type"], "Bind");
 	assert_eq!(overlay["options"]["readonly"], true);
+	assert_eq!(overlay["options"]["nosuid"], true);
 	assert_eq!(
 		overlay["host"],
 		env.mask_file().display().to_string(),
@@ -141,6 +153,7 @@ async fn create_readonly_mode_mounts_the_real_svamm_json() {
 		"readonly mode must bind the real config"
 	);
 	assert_eq!(overlay["options"]["readonly"], true);
+	assert_eq!(overlay["options"]["nosuid"], true);
 	assert!(
 		!env.mask_file().exists(),
 		"readonly mode must not create the mask"
@@ -981,6 +994,7 @@ async fn create_applies_project_mounts_mixed_modes() {
 
 	let work_mount = mount_by_guest(&config, "/work").expect("project rw mount");
 	assert_eq!(work_mount["options"]["readonly"], false);
+	assert_eq!(work_mount["options"]["nosuid"], true);
 	assert_eq!(work_mount["host"], work.path().to_str().unwrap());
 	// rw mounts carry the guest-write quota.
 	assert_eq!(work_mount["quota_mib"], 32768);
@@ -991,10 +1005,12 @@ async fn create_applies_project_mounts_mixed_modes() {
 	);
 	let ref_a_mount = mount_by_guest(&config, &ref_a_guest).expect("project ro mount (auto dest)");
 	assert_eq!(ref_a_mount["options"]["readonly"], true);
+	assert_eq!(ref_a_mount["options"]["nosuid"], true);
 	assert_eq!(ref_a_mount["host"], ref_a.path().to_str().unwrap());
 	assert!(ref_a_mount["quota_mib"].is_null());
 	let ref_b_mount = mount_by_guest(&config, "/custom/ref").expect("project ro mount");
 	assert_eq!(ref_b_mount["options"]["readonly"], true);
+	assert_eq!(ref_b_mount["options"]["nosuid"], true);
 	assert_eq!(ref_b_mount["host"], ref_b.path().to_str().unwrap());
 }
 
@@ -1021,9 +1037,11 @@ async fn create_project_mount_mode_is_respected_per_entry() {
 	let config = env.create_config(&["alpha", proj.path().to_str().unwrap()]);
 	let rw_mount = mount_by_guest(&config, "/same/rw").expect("rw mount");
 	assert_eq!(rw_mount["options"]["readonly"], false);
+	assert_eq!(rw_mount["options"]["nosuid"], true);
 	assert_eq!(rw_mount["quota_mib"], 32768);
 	let ro_mount = mount_by_guest(&config, "/same/ro").expect("ro mount");
 	assert_eq!(ro_mount["options"]["readonly"], true);
+	assert_eq!(ro_mount["options"]["nosuid"], true);
 	assert!(ro_mount["quota_mib"].is_null());
 }
 
